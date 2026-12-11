@@ -17,15 +17,17 @@ git-dispatch() {
 
     if [[ -n "$remote_url" ]] && [[ -f "$conf_file" ]]; then
         local org_name=$(echo "$remote_url" | sed -E 's/.*[:\/]([^\/]+)\/[^\/]+$/\1/')
-        local current_profile="" key_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
+        local current_profile="" key_file="" cert_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
 
         # Parse with compatibility for Zsh/Bash
         while read -r line || [[ -n "$line" ]]; do
             if echo "$line" | grep -q "^\[.*\]$"; then
                 current_profile=$(echo "$line" | tr -d '[]')
-                key_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
+                key_file="" cert_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
             elif echo "$line" | grep -q "^key_file="; then
                 key_file=$(echo "$line" | cut -d'=' -f2- | xargs)
+            elif echo "$line" | grep -q "^cert_file="; then
+                cert_file=$(echo "$line" | cut -d'=' -f2- | xargs)
             elif echo "$line" | grep -q "^git_name="; then
                 git_name=$(echo "$line" | cut -d'=' -f2-)
             elif echo "$line" | grep -q "^git_email="; then
@@ -77,11 +79,20 @@ git-dispatch() {
                         return $?
                     fi
 
-                    # SSH network commands: inject key + identity
+                    # SSH network commands: inject key (+ optional certificate) + identity
                     if [[ " $network_cmds " =~ " $1 " ]] && [[ "$remote_url" =~ "@" || "$remote_url" =~ "ssh://" ]]; then
                         eval local expanded_key_path="$key_file"
                         if [[ -f "$expanded_key_path" ]]; then
-                            GIT_SSH_COMMAND="ssh -i $expanded_key_path -o IdentitiesOnly=yes" command git "${id_args[@]}" "$@"
+                            local ssh_cmd="ssh -i $expanded_key_path"
+                            if [[ -n "$cert_file" ]]; then
+                                eval local expanded_cert_path="$cert_file"
+                                if [[ -f "$expanded_cert_path" ]]; then
+                                    ssh_cmd+=" -o CertificateFile=$expanded_cert_path"
+                                else
+                                    echo -e "\033[0;33m[Git-Bipolar]\033[0m Warning: certificate file not found: $expanded_cert_path" >&2
+                                fi
+                            fi
+                            GIT_SSH_COMMAND="$ssh_cmd -o IdentitiesOnly=yes" command git "${id_args[@]}" "$@"
                             return $?
                         else
                             echo -e "\033[0;33m[Git-Bipolar]\033[0m Warning: key file not found: $expanded_key_path — falling back to system default"

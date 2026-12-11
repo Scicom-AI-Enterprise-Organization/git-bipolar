@@ -301,15 +301,17 @@ git-dispatch() {
 
     if [[ -n "$remote_url" ]] && [[ -f "$conf_file" ]]; then
         local org_name=$(echo "$remote_url" | sed -E 's/.*[:\/]([^\/]+)\/[^\/]+$/\1/')
-        local current_profile="" key_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
+        local current_profile="" key_file="" cert_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
 
         # Parse with compatibility for Zsh/Bash
         while read -r line || [[ -n "$line" ]]; do
             if echo "$line" | grep -q "^\[.*\]$"; then
                 current_profile=$(echo "$line" | tr -d '[]')
-                key_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
+                key_file="" cert_file="" git_name="" git_email="" gh_user="" sign="" sign_key="" org_pattern=""
             elif echo "$line" | grep -q "^key_file="; then
                 key_file=$(echo "$line" | cut -d'=' -f2- | xargs)
+            elif echo "$line" | grep -q "^cert_file="; then
+                cert_file=$(echo "$line" | cut -d'=' -f2- | xargs)
             elif echo "$line" | grep -q "^git_name="; then
                 git_name=$(echo "$line" | cut -d'=' -f2-)
             elif echo "$line" | grep -q "^git_email="; then
@@ -361,11 +363,20 @@ git-dispatch() {
                         return $?
                     fi
 
-                    # SSH network commands: inject key + identity
+                    # SSH network commands: inject key (+ optional certificate) + identity
                     if [[ " $network_cmds " =~ " $1 " ]] && [[ "$remote_url" =~ "@" || "$remote_url" =~ "ssh://" ]]; then
                         eval local expanded_key_path="$key_file"
                         if [[ -f "$expanded_key_path" ]]; then
-                            GIT_SSH_COMMAND="ssh -i $expanded_key_path -o IdentitiesOnly=yes" command git "${id_args[@]}" "$@"
+                            local ssh_cmd="ssh -i $expanded_key_path"
+                            if [[ -n "$cert_file" ]]; then
+                                eval local expanded_cert_path="$cert_file"
+                                if [[ -f "$expanded_cert_path" ]]; then
+                                    ssh_cmd+=" -o CertificateFile=$expanded_cert_path"
+                                else
+                                    echo -e "\033[0;33m[Git-Bipolar]\033[0m Warning: certificate file not found: $expanded_cert_path" >&2
+                                fi
+                            fi
+                            GIT_SSH_COMMAND="$ssh_cmd -o IdentitiesOnly=yes" command git "${id_args[@]}" "$@"
                             return $?
                         else
                             echo -e "\033[0;33m[Git-Bipolar]\033[0m Warning: key file not found: $expanded_key_path — falling back to system default"
@@ -423,11 +434,11 @@ alias gl='git log --oneline'
   document.getElementById('aliases-preview').textContent = ALIASES || '(aliases not synced)';
 
   // ── State ────────────────────────────────────────────────────────
-  var profiles = [];   // {name, org, key, gname, gemail, ghUser, sign, signSame, signKey}
+  var profiles = [];   // {name, org, key, cert, gname, gemail, ghUser, sign, signSame, signKey}
   var seq = 0;
 
   function blank(name, org, key){
-    return {id:++seq, name:name||'', org:org||'', key:key||'',
+    return {id:++seq, name:name||'', org:org||'', key:key||'', cert:'',
             gname:'', gemail:'', ghUser:'', sign:false, signSame:true, signKey:''};
   }
 
@@ -435,7 +446,7 @@ alias gl='git log --oneline'
   function normalize(o){
     o = o || {};
     return {id:++seq,
-            name:String(o.name||''), org:String(o.org||''), key:String(o.key||''),
+            name:String(o.name||''), org:String(o.org||''), key:String(o.key||''), cert:String(o.cert||''),
             gname:String(o.gname||''), gemail:String(o.gemail||''), ghUser:String(o.ghUser||''),
             sign:!!o.sign, signSame:o.signSame !== false, signKey:String(o.signKey||'')};
   }
@@ -455,7 +466,7 @@ alias gl='git log --oneline'
         v: 1,
         aliases: !!document.getElementById('opt-aliases').checked,
         profiles: profiles.map(function(p){
-          return {name:p.name, org:p.org, key:p.key, gname:p.gname,
+          return {name:p.name, org:p.org, key:p.key, cert:p.cert, gname:p.gname,
                   gemail:p.gemail, ghUser:p.ghUser, sign:p.sign, signSame:p.signSame, signKey:p.signKey};
         })
       }));
@@ -503,6 +514,7 @@ alias gl='git log --oneline'
       var b = [];
       b.push('[' + p.name + ']');
       b.push('key_file=' + p.key);
+      if (p.cert.trim()) b.push('cert_file=' + p.cert.trim());
       if (p.gname.trim())  b.push('git_name='  + p.gname.trim());
       if (p.gemail.trim()) b.push('git_email=' + p.gemail.trim());
       if (p.ghUser.trim()) b.push('gh_user=' + p.ghUser.trim());
@@ -660,6 +672,11 @@ alias gl='git log --oneline'
     keyF.classList.add('full');
     grid.appendChild(keyF);
 
+    var certF = field('SSH certificate file <span class="opt">optional · ssh -o CertificateFile</span>',
+      p.cert, function(v){ p.cert = v; }, '~/.ssh/id_ed25519_work-cert.pub');
+    certF.classList.add('full');
+    grid.appendChild(certF);
+
     grid.appendChild(field('Git <code class="inline-code" style="font-size:11px">user.name</code> <span class="opt">optional</span>',
       p.gname, function(v){ p.gname = v; }, 'Jane Work'));
     grid.appendChild(field('Git <code class="inline-code" style="font-size:11px">user.email</code> <span class="opt">optional</span>',
@@ -745,6 +762,7 @@ alias gl='git log --oneline'
         if (eq < 0) return;
         var k = line.slice(0, eq), v = line.slice(eq+1).trim();
         if (k === 'key_file') cur.key = v;
+        else if (k === 'cert_file') cur.cert = v;
         else if (k === 'git_name') cur.gname = v;
         else if (k === 'git_email') cur.gemail = v;
         else if (k === 'gh_user') cur.ghUser = v;

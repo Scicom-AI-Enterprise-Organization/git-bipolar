@@ -200,6 +200,41 @@ func promptSigning(keyFile string, defaultEnabled, defaultReuse bool) (bool, str
 	return true, toTildePath(picked), nil
 }
 
+// promptCert asks whether the profile authenticates with an SSH certificate
+// (ssh -o CertificateFile=...) and, if so, which one. current is the existing
+// value when editing. Returns ("", nil) when no certificate is used.
+func promptCert(current string) (string, error) {
+	var use bool
+	if err := survey.AskOne(&survey.Confirm{
+		Message: "Use an SSH certificate with this key? (optional)",
+		Default: current != "",
+		Help:    "For orgs that require SSH certificates, e.g. ~/.ssh/<user>-cert.pub. Passed to ssh as -o CertificateFile=...",
+	}, &use); err != nil {
+		return "", ErrCancelled
+	}
+	if !use {
+		return "", nil
+	}
+	if current != "" {
+		var keep bool
+		if err := survey.AskOne(&survey.Confirm{
+			Message: fmt.Sprintf("Keep current certificate? (%s)", current),
+			Default: true,
+		}, &keep); err != nil {
+			return "", ErrCancelled
+		}
+		if keep {
+			return current, nil
+		}
+	}
+	fmt.Println("\nSelect SSH certificate file:")
+	picked, err := PickFile(sshDir())
+	if err != nil {
+		return "", ErrCancelled
+	}
+	return toTildePath(picked), nil
+}
+
 func addProfile(confPath string, profs []profiles.Profile) error {
 	fmt.Println()
 
@@ -234,6 +269,11 @@ func addProfile(confPath string, profs []profiles.Profile) error {
 	}
 	keyFile = toTildePath(keyFile)
 
+	certFile, err := promptCert("")
+	if err != nil {
+		return err
+	}
+
 	var gitName string
 	if err := survey.AskOne(&survey.Input{
 		Message: "Git user.name (optional):",
@@ -266,6 +306,7 @@ func addProfile(confPath string, profs []profiles.Profile) error {
 	newProf := profiles.Profile{
 		Name:       name,
 		KeyFile:    keyFile,
+		CertFile:   certFile,
 		GitName:    strings.TrimSpace(gitName),
 		GitEmail:   strings.TrimSpace(gitEmail),
 		GHUser:     strings.TrimSpace(ghUser),
@@ -334,6 +375,11 @@ func editProfile(confPath string, profs []profiles.Profile, name string) error {
 		keyFile = toTildePath(picked)
 	}
 
+	certFile, err := promptCert(p.CertFile)
+	if err != nil {
+		return err
+	}
+
 	var gitName string
 	if err := survey.AskOne(&survey.Input{
 		Message: "Git user.name (optional):",
@@ -370,6 +416,7 @@ func editProfile(confPath string, profs []profiles.Profile, name string) error {
 	profs[idx] = profiles.Profile{
 		Name:       strings.TrimSpace(newName),
 		KeyFile:    keyFile,
+		CertFile:   certFile,
 		GitName:    strings.TrimSpace(gitName),
 		GitEmail:   strings.TrimSpace(gitEmail),
 		GHUser:     strings.TrimSpace(ghUser),

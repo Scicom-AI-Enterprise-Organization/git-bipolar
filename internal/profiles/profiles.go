@@ -11,6 +11,7 @@ import (
 type Profile struct {
 	Name       string
 	KeyFile    string
+	CertFile   string
 	GitName    string
 	GitEmail   string
 	GHUser     string
@@ -47,6 +48,9 @@ func Load(path string) ([]Profile, error) {
 		case strings.HasPrefix(line, "key_file=") && current != nil:
 			current.KeyFile = strings.TrimSpace(strings.TrimPrefix(line, "key_file="))
 
+		case strings.HasPrefix(line, "cert_file=") && current != nil:
+			current.CertFile = strings.TrimSpace(strings.TrimPrefix(line, "cert_file="))
+
 		case strings.HasPrefix(line, "git_name=") && current != nil:
 			current.GitName = strings.TrimSpace(strings.TrimPrefix(line, "git_name="))
 
@@ -80,6 +84,9 @@ func Save(path string, profs []Profile) error {
 	for i, p := range profs {
 		sb.WriteString(fmt.Sprintf("[%s]\n", p.Name))
 		sb.WriteString(fmt.Sprintf("key_file=%s\n", p.KeyFile))
+		if p.CertFile != "" {
+			sb.WriteString(fmt.Sprintf("cert_file=%s\n", p.CertFile))
+		}
 		if p.GitName != "" {
 			sb.WriteString(fmt.Sprintf("git_name=%s\n", p.GitName))
 		}
