@@ -163,6 +163,7 @@ Select **Configure Profiles → + Add new profile** and fill in three fields:
 | **Profile name** | A short label, e.g. `Work` or `PersonalGH` |
 | **Org / username pattern** | Plain string or regex matching the GitHub org or username |
 | **SSH key file** | Navigate to your private key with the built-in file browser |
+| **SSH certificate file** *(optional)* | An SSH certificate for the key, for orgs that require them. See [SSH certificates](#ssh-certificates). |
 | **Git user.name / user.email** *(optional)* | Commit identity for this profile. Injected with `git -c …`, which overrides both local `.git/config` and global `~/.gitconfig`. Leave blank to keep your global identity. |
 | **GitHub username for HTTPS** *(optional)* | An account already logged in with GitHub CLI; selects HTTPS credentials without switching the active account. |
 | **Commit signing** *(optional, opt-in)* | Sign commits and tags with an SSH key. Defaults to your profile's SSH key, or pick a different one. See [Commit signing](#commit-signing). |
@@ -195,7 +196,7 @@ key_file=~/.ssh/id_ed25519_personal
 org_pattern=my-github-username
 ```
 
-`git_name`, `git_email`, `gh_user`, `sign`, and `sign_key` are all optional. You can edit this file directly — bipolar will pick up changes immediately (no reload needed).
+`cert_file`, `git_name`, `git_email`, `gh_user`, `sign`, and `sign_key` are all optional. You can edit this file directly — bipolar will pick up changes immediately (no reload needed).
 
 ---
 
@@ -213,6 +214,28 @@ org_pattern=^my-personal-account$
 Log that account in with `gh auth login` first. Bipolar reads its stored token with `gh auth token --hostname github.com --user ...` and applies it only to the Git child process, using GitHub CLI's credential helper. It does not run `gh auth switch`, change the globally active account, or store tokens in the profile or remote URL. A configured account overrides inherited `GH_TOKEN` / `GITHUB_TOKEN` values for that Git command; if its token is missing, the operation stops rather than trying another account.
 
 The account is available in both the CLI profile editor and web configurator. Existing profiles without `gh_user`, other HTTPS hosts and SSH remotes keep their existing authentication behavior. After upgrading the binary, use **Repair Bipolar** and reload your shell to update an existing dispatcher. The web installer's generated script skips dispatcher blocks already installed; existing users should update through Repair or replace their managed block with the new preview.
+
+## SSH certificates
+
+Some orgs require SSH certificates (for example GitHub Enterprise orgs with an SSH certificate authority). Set `cert_file` next to `key_file`:
+
+```ini
+[Work]
+key_file=~/.ssh/<user>_work
+cert_file=~/.ssh/<user>_work-cert.pub
+org_pattern=acme-corp
+```
+
+For SSH remotes on a matching org, bipolar runs ssh as `ssh -i <key_file> -o CertificateFile=<cert_file> -o IdentitiesOnly=yes`. This does the same job as this `~/.ssh/config` entry, but applies only to that profile:
+
+```
+Host github.com
+  IdentityFile ~/.ssh/<user>_work
+  CertificateFile ~/.ssh/<user>_work-cert.pub
+  IdentitiesOnly yes
+```
+
+If the certificate file is missing, bipolar prints a warning and connects with the key alone. Certificates expire, so if the server rejects the key, check that the certificate is still valid with `ssh-keygen -L -f <cert_file>`.
 
 ## Commit signing
 

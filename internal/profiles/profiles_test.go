@@ -9,7 +9,7 @@ import (
 
 func TestProfileAccountRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "profiles.conf")
-	want := []Profile{{Name: "personal", KeyFile: "~/.ssh/personal", GHUser: "alice", GitName: "Alice", GitEmail: "alice@example.com", Sign: true, SignKey: "~/.ssh/sign.pub", OrgPattern: "^alice$"}, {Name: "legacy", KeyFile: "~/.ssh/work", OrgPattern: ".*"}}
+	want := []Profile{{Name: "personal", KeyFile: "~/.ssh/personal", CertFile: "~/.ssh/personal-cert.pub", GHUser: "alice", GitName: "Alice", GitEmail: "alice@example.com", Sign: true, SignKey: "~/.ssh/sign.pub", OrgPattern: "^alice$"}, {Name: "legacy", KeyFile: "~/.ssh/work", OrgPattern: ".*"}}
 	if err := Save(path, want); err != nil {
 		t.Fatal(err)
 	}

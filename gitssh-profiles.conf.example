@@ -1,5 +1,7 @@
 [ProfileName]
 key_file=~/.ssh/path/to/keyfile/private
+# Optional: SSH certificate for key_file (passed to ssh as -o CertificateFile=...)
+cert_file=~/.ssh/path/to/keyfile/private-cert.pub
 # Optional: commit identity for this profile (overrides local + global git config)
 git_name=Your Name
 git_email=you@example.com

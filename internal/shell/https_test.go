@@ -23,6 +23,8 @@ func TestHTTPSProfileAuth(t *testing.T) {
 				{"push", "https://github.com/alice/private.git", "[personal]\ngh_user=alice\norg_pattern=^alice$\n", "push", "TOKEN=selected-test-token", false},
 				{"ls remote", "https://github.com/alice/private.git", "[personal]\ngh_user=alice\norg_pattern=^alice$\n", "ls-remote origin HEAD", "TOKEN=selected-test-token", false},
 				{"SSH key", "git@github.com:alice/private.git", "[personal]\nkey_file=~/.ssh/test-key\ngh_user=alice\norg_pattern=^alice$\n", "fetch", "IdentitiesOnly=yes", false},
+				{"SSH certificate", "git@github.com:alice/private.git", "[personal]\nkey_file=~/.ssh/test-key\ncert_file=~/.ssh/test-key-cert.pub\norg_pattern=^alice$\n", "fetch", "-o CertificateFile=", false},
+				{"missing SSH certificate", "git@github.com:alice/private.git", "[personal]\nkey_file=~/.ssh/test-key\ncert_file=~/.ssh/absent-cert.pub\norg_pattern=^alice$\n", "fetch", "certificate file not found", false},
 				{"clone destination", "", "[personal]\ngh_user=alice\norg_pattern=^alice$\n", "clone https://github.com/alice/private.git nested/checkout", "TOKEN=selected-test-token", false},
 				{"no account fallback", "https://github.com/alice/private.git", "[personal]\norg_pattern=^alice$\n", "fetch", "TOKEN=existing-test-token", false},
 				{"non GitHub fallback", "https://gitlab.com/alice/private.git", "[personal]\ngh_user=alice\norg_pattern=^alice$\n", "pull", "TOKEN=existing-test-token", false},
@@ -45,6 +47,7 @@ func TestHTTPSProfileAuth(t *testing.T) {
 						t.Fatal(err)
 					}
 					write(".ssh/test-key", "test key path only")
+					write(".ssh/test-key-cert.pub", "test cert path only")
 					write("git", `#!/bin/sh
 if [ "$1" = config ]; then printf '%s\n' "$TEST_REMOTE"; exit; fi
 printf 'TOKEN=%s\n' "$GH_TOKEN"
@@ -85,6 +88,12 @@ esac
 					}
 					if tc.name == "missing account" && strings.Contains(out, "TOKEN=existing-test-token\nSSH=") {
 						t.Fatalf("Git ran after auth failed: %s", out)
+					}
+					if tc.name == "SSH certificate" && !strings.Contains(out, "CertificateFile="+dir+"/.ssh/test-key-cert.pub -o IdentitiesOnly=yes") {
+						t.Fatalf("certificate not passed to ssh: %s", out)
+					}
+					if tc.name == "missing SSH certificate" && (strings.Contains(out, "CertificateFile") || !strings.Contains(out, "IdentitiesOnly=yes")) {
+						t.Fatalf("missing certificate not skipped: %s", out)
 					}
 					calls, _ := os.ReadFile(filepath.Join(dir, "gh-calls"))
 					if tc.name == "SSH key" && len(calls) != 0 {
